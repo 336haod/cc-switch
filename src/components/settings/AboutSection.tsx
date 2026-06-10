@@ -14,6 +14,7 @@ import {
   ArrowUpCircle,
   ChevronDown,
   Stethoscope,
+  FolderOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -230,6 +231,8 @@ export function AboutSection({ isPortable }: AboutSectionProps) {
   const [preflightTools, setPreflightTools] = useState<Set<ToolName>>(
     () => new Set(),
   );
+  const [customToolPaths, setCustomToolPaths] = useState<Record<string, string>>({});
+  const [loadingCustomPath, setLoadingCustomPath] = useState<Record<string, boolean>>({});
 
   const toolVersionByName = useMemo(() => {
     return new Map(toolVersions.map((tool) => [tool.name, tool]));
@@ -243,6 +246,29 @@ export function AboutSection({ isPortable }: AboutSectionProps) {
       }),
     [toolVersionByName],
   );
+
+  const loadCustomPaths = useCallback(async () => {
+    try {
+      const paths = await settingsApi.getToolCustomPaths();
+      setCustomToolPaths(paths || {});
+    } catch {
+    }
+  }, []);
+
+  const handleBrowseToolPath = useCallback(async (toolName: string) => {
+    try {
+      setLoadingCustomPath(prev => ({ ...prev, [toolName]: true }));
+      const selected = await settingsApi.pickFile();
+      if (selected === null) return;
+      await settingsApi.setToolCustomPath(toolName, selected || "");
+      setCustomToolPaths(prev => ({ ...prev, [toolName]: selected || "" }));
+      toast.success(t("settings.toolPathSaved", { defaultValue: "已保存路径" }));
+    } catch {
+      toast.error(t("settings.toolPathSaveFailed", { defaultValue: "保存失败" }));
+    } finally {
+      setLoadingCustomPath(prev => ({ ...prev, [toolName]: false }));
+    }
+  }, []);
 
   const refreshToolVersions = useCallback(
     async (
@@ -337,6 +363,7 @@ export function AboutSection({ isPortable }: AboutSectionProps) {
         const [appVersion] = await Promise.all([
           getVersion(),
           loadAllToolVersions(),
+          loadCustomPaths(),
         ]);
 
         if (active) {
@@ -971,7 +998,7 @@ export function AboutSection({ isPortable }: AboutSectionProps) {
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3, delay: 0.15 + index * 0.04 }}
-                className="flex min-h-[150px] flex-col gap-3 rounded-xl border border-border bg-gradient-to-br from-card/80 to-card/40 p-4 shadow-sm transition-colors hover:border-primary/30"
+                className="flex min-h-[150px] flex-col gap-3 rounded-xl border border-border bg-gradient-to-br from-card/80 to-card/40 p-4 shadow-sm transition-colors hover:border-primary/30 group"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2">
@@ -979,8 +1006,21 @@ export function AboutSection({ isPortable }: AboutSectionProps) {
                       {appConfig?.icon ?? <Terminal className="h-4 w-4" />}
                     </span>
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-medium">
-                        {displayName}
+                      <div className="flex items-center gap-1">
+                        <span className="truncate text-sm font-medium">{displayName}</span>
+                        <button
+                          type="button"
+                          className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-muted shrink-0"
+                          title={t("settings.browseToolPath", { defaultValue: "选择可执行文件路径" })}
+                          onClick={(e) => { e.stopPropagation(); void handleBrowseToolPath(toolName); }}
+                          disabled={loadingCustomPath[toolName]}
+                        >
+                          {loadingCustomPath[toolName] ? (
+                            <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
+                          ) : (
+                            <FolderOpen className="h-3 w-3 text-muted-foreground hover:text-foreground" />
+                          )}
+                        </button>
                       </div>
                       {tool?.env_type && ENV_BADGE_CONFIG[tool.env_type] && (
                         <span
@@ -1007,6 +1047,13 @@ export function AboutSection({ isPortable }: AboutSectionProps) {
                   )}
                 </div>
 
+                {customToolPaths[toolName] && (
+                  <div className="flex items-center gap-1 text-[11px] text-muted-foreground mb-1">
+                    <span className="truncate max-w-[200px] font-mono" title={customToolPaths[toolName]}>
+                      {customToolPaths[toolName]}
+                    </span>
+                  </div>
+                )}
                 <div className="space-y-1.5 text-xs">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">

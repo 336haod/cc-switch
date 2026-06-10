@@ -652,8 +652,32 @@ async fn get_single_tool_version_impl(
     // 使用全局 HTTP 客户端（已包含代理配置）
     let client = crate::proxy::http_client::get();
 
-    // 1. 获取本地版本
-    let probe = if let Some(distro) = wsl_distro.as_deref() {
+    // 1. 获取本地版本（优先用户自定义路径）
+    let probe = if let Some(ref custom_path) = crate::settings::get_tool_custom_path(tool) {
+        let custom_path = custom_path.clone();
+        if std::fs::metadata(&custom_path).map(|m| m.is_dir()).unwrap_or(false) {
+            ShellProbe::NotFound(format!("路径是目录，请选择可执行文件: {custom_path}"))
+        } else {
+            let (exe, args): (String, Vec<String>) = if custom_path.ends_with(".js") {
+                let runner = if std::process::Command::new("bun").arg("--version").output()
+                    .map(|o| o.status.success()).unwrap_or(false) { "bun" } else { "node" };
+                (runner.to_string(), vec![custom_path.clone(), "--version".to_string()])
+            } else {
+                (custom_path.clone(), vec!["--version".to_string()])
+            };
+            match std::process::Command::new(&exe).args(&args).output() {
+                Ok(output) if output.status.success() => {
+                    let stdout = String::from_utf8_lossy(&output.stdout);
+                    ShellProbe::Found(stdout.trim().to_string())
+                }
+                Ok(output) => {
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    ShellProbe::FoundButFailed(format!("{exe}: {}", stderr.trim()))
+                }
+                Err(e) => ShellProbe::NotFound(format!("自定义路径 {custom_path}: {e}")),
+            }
+        }
+    } else if let Some(distro) = wsl_distro.as_deref() {
         try_get_version_wsl(tool, distro, wsl_shell, wsl_shell_flag)
     } else {
         #[cfg(target_os = "windows")]
@@ -2213,6 +2237,31 @@ pub struct ToolInstallationReport {
 /// 诊断按钮、升级前确认、升级后补诊共用此命令，各取所需字段——避免对同一份枚举结果
 /// 散落多套下游判定。
 #[tauri::command]
+pub fn set_tool_custom_path(
+    tool: String,
+    path: String,
+    _state: tauri::State<crate::store::AppState>,
+) -> Result<bool, String> {
+    let mut settings = crate::settings::get_settings();
+    let mut paths = settings.custom_tool_paths.unwrap_or_default();
+    if path.trim().is_empty() {
+        paths.remove(&tool);
+    } else {
+        paths.insert(tool, path.trim().to_string());
+    }
+    settings.custom_tool_paths = if paths.is_empty() { None } else { Some(paths) };
+    crate::settings::update_settings(settings)?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn get_tool_custom_paths() -> Result<std::collections::HashMap<String, String>, String> {
+    Ok(crate::settings::get_settings()
+        .custom_tool_paths
+        .unwrap_or_default())
+}
+
+#[tauri::command]
 pub async fn probe_tool_installations(
     tools: Vec<String>,
 ) -> Result<Vec<ToolInstallationReport>, String> {
@@ -2474,6 +2523,8 @@ fn launch_macos_terminal(config_file: &std::path::Path, cwd: Option<&Path>) -> R
     let script_file = temp_dir.join(format!("cc_switch_launcher_{}.sh", std::process::id()));
     let config_path = config_file.to_string_lossy();
     let cd_command = build_shell_cd_command(cwd);
+    let claude_cmd = crate::settings::get_tool_custom_path("claude")
+        .map(|p| if p.ends_with(".js") { format!("bun {}", p) } else { p }).unwrap_or_else(|| "claude".to_string());
 
     // Write the shell script to a temp file
     let script_content = format!(
@@ -2482,7 +2533,7 @@ trap 'rm -f "{config_path}" "{script_file}"' EXIT
 {cd_command}
 echo "Using provider-specific claude config:"
 echo "{config_path}"
-claude --settings "{config_path}"
+{claude_cmd} --settings "{config_path}"
 exec bash --norc --noprofile
 "#,
         config_path = config_path,
@@ -2754,6 +2805,8 @@ fn launch_linux_terminal(config_file: &std::path::Path, cwd: Option<&Path>) -> R
     let script_file = temp_dir.join(format!("cc_switch_launcher_{}.sh", std::process::id()));
     let config_path = config_file.to_string_lossy();
     let cd_command = build_shell_cd_command(cwd);
+    let claude_cmd = crate::settings::get_tool_custom_path("claude")
+        .map(|p| if p.ends_with(".js") { format!("bun {}", p) } else { p }).unwrap_or_else(|| "claude".to_string());
 
     let script_content = format!(
         r#"#!/bin/bash
@@ -2761,7 +2814,7 @@ trap 'rm -f "{config_path}" "{script_file}"' EXIT
 {cd_command}
 echo "Using provider-specific claude config:"
 echo "{config_path}"
-claude --settings "{config_path}"
+{claude_cmd} --settings "{config_path}"
 exec bash --norc --noprofile
 "#,
         config_path = config_path,
@@ -2865,12 +2918,14 @@ fn launch_windows_terminal(
         ));
     }
 
+    let claude_cmd = crate::settings::get_tool_custom_path("claude")
+        .map(|p| if p.ends_with(".js") { format!("bun {}", p) } else { p }).unwrap_or_else(|| "claude".to_string());
     let content = format!(
         "@echo off\r
 {set_env_lines}{cwd_command}\r
 echo Using provider-specific claude config:\r
 echo {config_path}\r
-ccb-bun --settings \"{config_path}\"\r
+{claude_cmd} --settings \"{config_path}\"\r
 del \"{config_path}\" >nul 2>&1\r
 del \"%~f0\" >nul 2>&1\r
 ",

@@ -1,5 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Settings, WebDavSyncSettings, RemoteSnapshotInfo } from "@/types";
+import type {
+  Settings,
+  WebDavSyncSettings,
+  S3SyncSettings,
+  RemoteSnapshotInfo,
+} from "@/types";
 import type { AppId } from "./types";
 
 export interface ConfigTransferResult {
@@ -49,6 +54,10 @@ export const settingsApi = {
 
   async pickDirectory(defaultPath?: string): Promise<string | null> {
     return await invoke("pick_directory", { defaultPath });
+  },
+
+  async pickFile(defaultPath?: string): Promise<string | null> {
+    return await invoke("pick_file", { defaultPath });
   },
 
   async selectConfigDirectory(defaultPath?: string): Promise<string | null> {
@@ -140,6 +149,40 @@ export const settingsApi = {
     RemoteSnapshotInfo | { empty: true }
   > {
     return await invoke("webdav_sync_fetch_remote_info");
+  },
+
+  // ===== S3 Sync API =====
+
+  async s3TestConnection(
+    settings: S3SyncSettings,
+    preserveEmptyPassword = true,
+  ): Promise<WebDavTestResult> {
+    return await invoke("s3_test_connection", {
+      settings,
+      preserveEmptyPassword,
+    });
+  },
+
+  async s3SyncUpload(): Promise<WebDavSyncResult> {
+    return await invoke("s3_sync_upload");
+  },
+
+  async s3SyncDownload(): Promise<WebDavSyncResult> {
+    return await invoke("s3_sync_download");
+  },
+
+  async s3SyncSaveSettings(
+    settings: S3SyncSettings,
+    passwordTouched: boolean,
+  ): Promise<{ success: boolean }> {
+    return await invoke("s3_sync_save_settings", {
+      settings,
+      passwordTouched,
+    });
+  },
+
+  async s3SyncFetchRemoteInfo(): Promise<RemoteSnapshotInfo | { empty: true }> {
+    return await invoke("s3_sync_fetch_remote_info");
   },
 
   async syncCurrentProvidersLive(): Promise<void> {
@@ -239,6 +282,16 @@ export const settingsApi = {
   async setLogConfig(config: LogConfig): Promise<boolean> {
     return await invoke("set_log_config", { config });
   },
+
+  /** 设置工具自定义可执行文件路径（用于版本检测和终端启动） */
+  async setToolCustomPath(tool: string, path: string): Promise<boolean> {
+    return await invoke("set_tool_custom_path", { tool, path });
+  },
+
+  /** 获取所有工具的自定义路径映射 */
+  async getToolCustomPaths(): Promise<Record<string, string>> {
+    return await invoke("get_tool_custom_paths");
+  },
 };
 
 /** 单处工具安装的诊断信息（多处安装冲突检测）。字段对应后端 ToolInstallation。 */
@@ -265,6 +318,8 @@ export interface RectifierConfig {
   enabled: boolean;
   requestThinkingSignature: boolean;
   requestThinkingBudget: boolean;
+  requestMediaFallback: boolean;
+  requestMediaHeuristic: boolean;
 }
 
 export interface OptimizerConfig {

@@ -223,6 +223,8 @@ export interface ProviderMeta {
   providerType?: string;
   // GitHub Copilot 关联账号 ID（旧字段，保留兼容读取）
   githubAccountId?: string;
+  // 启动终端时的工作目录（用户自定义，为空时默认使用系统主目录）
+  launchCwd?: string;
 }
 
 // Skill 同步方式
@@ -289,6 +291,20 @@ export interface WebDavSyncSettings {
   status?: WebDavSyncStatus;
 }
 
+// S3 同步配置
+export interface S3SyncSettings {
+  enabled?: boolean;
+  autoSync?: boolean;
+  region?: string;
+  bucket?: string;
+  accessKeyId?: string;
+  secretAccessKey?: string;
+  endpoint?: string;
+  remoteRoot?: string;
+  profile?: string;
+  status?: WebDavSyncStatus;
+}
+
 export type RemoteSnapshotLayout = "current" | "legacy";
 
 // 远端快照信息（下载前预览）
@@ -333,6 +349,8 @@ export interface Settings {
   streamCheckConfirmed?: boolean;
   // Whether to show the failover toggle independently on the main page
   enableFailoverToggle?: boolean;
+  // Preserve Codex ChatGPT login in auth.json when switching third-party providers
+  preserveCodexOfficialAuthOnSwitch?: boolean;
   // User has confirmed the failover toggle first-run notice
   failoverConfirmed?: boolean;
   // User has confirmed the first-run welcome notice
@@ -361,6 +379,17 @@ export interface Settings {
   // 覆盖 Hermes 配置目录（可选）
   hermesConfigDir?: string;
 
+  // ===== 自定义 CLI 工具可执行文件路径 =====
+  // 用于版本检测和终端启动。示例: D:\\code\\clude-code\\claude-code-2.6.11\\dist\\cli-bun.js
+  customToolPaths?: {
+    claude?: string;
+    codex?: string;
+    gemini?: string;
+    opencode?: string;
+    openclaw?: string;
+    hermes?: string;
+  };
+
   // ===== 当前供应商 ID（设备级）=====
   // 当前 Claude 供应商 ID（优先于数据库 is_current）
   currentProviderClaude?: string;
@@ -379,6 +408,9 @@ export interface Settings {
 
   // ===== WebDAV v2 同步设置 =====
   webdavSync?: WebDavSyncSettings;
+
+  // ===== S3 同步设置 =====
+  s3Sync?: S3SyncSettings;
 
   // ===== 备份策略设置 =====
   // Auto-backup interval in hours (0=disabled, default 24)

@@ -230,6 +230,7 @@ export interface ProviderFormProps {
     iconColor?: string;
   };
   showButtons?: boolean;
+  isProxyTakeover?: boolean;
 }
 
 export function ProviderForm(props: ProviderFormProps) {
@@ -251,6 +252,7 @@ function ProviderFormFull({
   onSubmittingChange,
   initialData,
   showButtons = true,
+  isProxyTakeover = false,
 }: ProviderFormProps) {
   if (appId === "claude-desktop") {
     throw new Error("ProviderFormFull should not receive claude-desktop");
@@ -321,6 +323,10 @@ function ProviderFormFull({
     ),
   }));
 
+  const [launchCwd, setLaunchCwd] = useState<string>(
+    () => initialData?.meta?.launchCwd ?? "",
+  );
+
   const { category } = useProviderCategory({
     appId,
     selectedPresetId,
@@ -352,6 +358,7 @@ function ProviderFormFull({
         initialData?.meta?.pricingModelSource,
       ),
     });
+    setLaunchCwd(initialData?.meta?.launchCwd ?? "");
     setCodexChatReasoning(initialData?.meta?.codexChatReasoning ?? {});
   }, [appId, initialData, supportsFullUrl]);
 
@@ -1392,6 +1399,7 @@ function ProviderFormFull({
         pricingConfig.enabled && pricingConfig.pricingModelSource !== "inherit"
           ? pricingConfig.pricingModelSource
           : undefined,
+      launchCwd: launchCwd.trim() || undefined,
       apiFormat:
         appId === "claude" && category !== "official"
           ? localApiFormat
@@ -2165,6 +2173,7 @@ function ProviderFormFull({
                 configValue={codexConfig}
                 providerName={form.watch("name")}
                 showRemoteCompaction={category !== "official"}
+                isProxyTakeover={isProxyTakeover}
                 onAuthChange={setCodexAuth}
                 onConfigChange={handleCodexConfigChange}
                 useCommonConfig={useCodexCommonConfigFlag}
@@ -2309,6 +2318,8 @@ function ProviderFormFull({
                 pricingConfig={pricingConfig}
                 onTestConfigChange={setTestConfig}
                 onPricingConfigChange={setPricingConfig}
+                launchCwd={launchCwd}
+                onLaunchCwdChange={setLaunchCwd}
               />
             )}
 

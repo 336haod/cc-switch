@@ -1,6 +1,7 @@
 node_modules/
 dist/
 release/
+src-tauri/target/
 .DS_Store
 *.log
 .env
@@ -30,3 +31,6 @@ copilot-api
 CODEBUDDY.md
 .github
 mainWindow.js
+
+# 修改记录等临时文件
+CC-Switch-启动项目目录功能修改记录.md

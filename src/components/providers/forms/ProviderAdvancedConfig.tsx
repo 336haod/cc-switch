@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useState, useEffect } from "react";
-import { ChevronDown, ChevronRight, FlaskConical, Coins } from "lucide-react";
+import { ChevronDown, ChevronRight, FlaskConical, Coins, FolderOpen } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -12,6 +12,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { open } from "@tauri-apps/plugin-dialog";
+import { Button } from "@/components/ui/button";
 import type { ProviderTestConfig } from "@/types";
 
 export type PricingModelSourceOption = "inherit" | "request" | "response";
@@ -27,6 +29,8 @@ interface ProviderAdvancedConfigProps {
   pricingConfig: ProviderPricingConfig;
   onTestConfigChange: (config: ProviderTestConfig) => void;
   onPricingConfigChange: (config: ProviderPricingConfig) => void;
+  launchCwd?: string;
+  onLaunchCwdChange?: (cwd: string) => void;
 }
 
 export function ProviderAdvancedConfig({
@@ -34,12 +38,34 @@ export function ProviderAdvancedConfig({
   pricingConfig,
   onTestConfigChange,
   onPricingConfigChange,
+  launchCwd,
+  onLaunchCwdChange,
 }: ProviderAdvancedConfigProps) {
   const { t } = useTranslation();
   const [isTestConfigOpen, setIsTestConfigOpen] = useState(testConfig.enabled);
   const [isPricingConfigOpen, setIsPricingConfigOpen] = useState(
     pricingConfig.enabled,
   );
+  const [isLaunchCwdOpen, setIsLaunchCwdOpen] = useState(Boolean(launchCwd));
+
+  useEffect(() => {
+    setIsLaunchCwdOpen(Boolean(launchCwd));
+  }, [launchCwd]);
+
+  const handleSelectDirectory = async () => {
+    try {
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        title: "选择启动项目目录",
+      });
+      if (selected && typeof selected === "string" && onLaunchCwdChange) {
+        onLaunchCwdChange(selected);
+      }
+    } catch (err) {
+      console.error("Failed to open directory picker:", err);
+    }
+  };
 
   useEffect(() => {
     setIsTestConfigOpen(testConfig.enabled);
@@ -361,6 +387,78 @@ export function ProviderAdvancedConfig({
                 </p>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 启动项目目录 */}
+      <div className="rounded-lg border border-border/50 bg-muted/20">
+        <button
+          type="button"
+          className="flex w-full items-center justify-between p-4 hover:bg-muted/30 transition-colors"
+          onClick={() => setIsLaunchCwdOpen(!isLaunchCwdOpen)}
+        >
+          <div className="flex items-center gap-3">
+            <FolderOpen className="h-4 w-4 text-muted-foreground" />
+            <span className="font-medium">
+              启动项目目录
+            </span>
+            {launchCwd && (
+              <span className="text-xs text-muted-foreground truncate max-w-[200px]">
+                {launchCwd}
+              </span>
+            )}
+          </div>
+          {isLaunchCwdOpen ? (
+            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+          ) : (
+            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+          )}
+        </button>
+        <div
+          className={cn(
+            "overflow-hidden transition-all duration-200",
+            isLaunchCwdOpen
+              ? "max-h-[300px] opacity-100"
+              : "max-h-0 opacity-0",
+          )}
+        >
+          <div className="border-t border-border/50 p-4 space-y-3">
+            <p className="text-sm text-muted-foreground">
+              设置「打开终端」时的默认工作目录，留空则使用系统主目录 (C:\Users\Lenovo)。
+            </p>
+            <div className="flex gap-2">
+              <Input
+                value={launchCwd || ""}
+                onChange={(e) => onLaunchCwdChange?.(e.target.value)}
+                placeholder="留空使用默认主目录"
+                className="flex-1"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleSelectDirectory}
+                className="shrink-0"
+              >
+                <FolderOpen className="h-4 w-4 mr-1" />
+                浏览
+              </Button>
+            </div>
+            {launchCwd && (
+              <p className="text-xs text-green-600 dark:text-green-400">
+                终端将在启动时自动切换到此目录
+              </p>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onLaunchCwdChange?.("")}
+              className="text-xs text-muted-foreground"
+            >
+              重置为默认
+            </Button>
           </div>
         </div>
       </div>
